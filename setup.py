@@ -2,7 +2,7 @@ import setuptools
 
 setuptools.setup(
     name="mojio_sdk",
-    version="0.6.0",
+    version="0.7.0",
     author="Simon Tenbeitel",
     author_email="open-source@simontb.de",
     description="Moj.io API Python SDK",
@@ -17,5 +17,8 @@ setuptools.setup(
     install_requires=[
         'requests'
     ],
+    extras_require={
+        'test': ['pytest', 'requests-mock'],
+    },
     python_requires='>=3.6',
 )

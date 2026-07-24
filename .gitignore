@@ -131,3 +131,7 @@ dmypy.json
 .idea
 main.py
 *.json
+
+# Test fixtures are sanitized (fake VIN/plate/GPS/ids) and must be tracked,
+# otherwise the test suite fails on a fresh clone.
+!tests/fixtures/*.json

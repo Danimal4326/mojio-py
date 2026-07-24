@@ -3,16 +3,36 @@ from .vehicle import Vehicle
 from .trip import Trip
 import requests
 
+# Brand-name shortcuts for tenants whose hostnames don't otherwise map to
+# anything recognizable. Any raw tenant string (e.g. "audi-us-phoenix-production")
+# still works directly - this is purely a convenience alias.
+TENANT_PRESETS = {
+    'audi': 'audi-us-phoenix-production',
+}
+
+# Some tenants (e.g. Audi) reject requests that don't look like they came
+# from the vendor's mobile app.
+DEFAULT_HEADERS_BY_TENANT = {
+    'audi-us-phoenix-production': {
+        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)',
+    },
+}
+
+REQUEST_TIMEOUT = 30
+
 
 class API:
 
-    def __init__(self, tenant, client_id, client_secret, username, password):
-        self._tenant = tenant
+    def __init__(self, tenant, client_id, client_secret, username, password, extra_headers=None):
+        self._tenant = TENANT_PRESETS.get(tenant, tenant)
         self._client_id = client_id
         self._client_secret = client_secret
         self._username = username
         self._password = password
         self._authentication = None
+        self._extra_headers = extra_headers if extra_headers is not None \
+            else DEFAULT_HEADERS_BY_TENANT.get(self._tenant, {})
+        self._session = requests.Session()
 
     def logged_in(self) -> bool:
         if self._authentication is None:
@@ -30,7 +50,13 @@ class API:
             'scope': 'full offline_access'
         }
 
-        response = requests.post(self._get_auth_endpoint(), data=payload)
+        response = self._session.post(
+            self._get_auth_endpoint(),
+            data=payload,
+            headers=self._extra_headers,
+            timeout=REQUEST_TIMEOUT,
+        )
+        response.raise_for_status()
 
         self._authentication = Authentication()
         self._authentication.set_json(response.json())
@@ -55,8 +81,13 @@ class API:
         if self._authentication is None or not self._authentication.is_valid():
             self.login()
 
-        auth_header = self._authentication.create_header()
-        response = requests.get(self._get_api_endpoint(service), headers=auth_header)
+        headers = {**self._extra_headers, **self._authentication.create_header()}
+        response = self._session.get(
+            self._get_api_endpoint(service),
+            headers=headers,
+            timeout=REQUEST_TIMEOUT,
+        )
+        response.raise_for_status()
         return response.json()
 
     @staticmethod

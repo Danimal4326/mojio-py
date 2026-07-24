@@ -23,6 +23,11 @@ class Vehicle(AbstractMojio):
         else:
             self.id = self.licence_plate.replace("-", "_").replace(" ", "_")
         self.mojio_id = json_data.get('Id')
+        # Some tenants (e.g. Audi) also return a separate 'MojioId' that differs
+        # from 'Id' - it identifies the Mojio device rather than the vehicle.
+        # Trips are keyed against 'Id' (verified against the live Audi tenant),
+        # so use mojio_id for trip matching.
+        self.alt_mojio_id = json_data.get('MojioId')
         self.last_contact = json_data.get('LastContactTime')
         self.last_modified = json_data.get('LastModified')
         self.name = None
@@ -36,11 +41,13 @@ class Vehicle(AbstractMojio):
         if ignition_state_dict is not None:
             self.ignition_state = ignition_state_dict.get('Value', False)
         # Speed and RPM
-        current_speed = json_data.get('Speed').get('Value', None)
-        self.current_rpm_unit = json_data.get('RPM').get('Unit', '')
-        self.current_speed_unit = json_data.get('Speed').get('Unit', '')
+        speed_dict = json_data.get('Speed') or {}
+        rpm_dict = json_data.get('RPM') or {}
+        current_speed = speed_dict.get('Value', None)
+        self.current_rpm_unit = rpm_dict.get('Unit', '')
+        self.current_speed_unit = speed_dict.get('Unit', '')
         if current_speed is not None and self.ignition_state:
-            self.current_rpm = json_data.get('RPM').get('Value', None)
+            self.current_rpm = rpm_dict.get('Value', None)
             if 'kilometers' in self.current_speed_unit.lower():
                 self.current_speed_kph = current_speed
                 self.current_speed_mph = float(self.current_speed_kph) / 1.609
@@ -52,8 +59,8 @@ class Vehicle(AbstractMojio):
             self.current_speed_kph = None
             self.current_speed_mph = None
         # Parked and motion
-        self.parked = json_data.get('ParkedState').get('Value', 'unknown')
-        self.status = json_data.get('VehicleStatus').get('Value', 'unknown')
+        self.parked = (json_data.get('ParkedState') or {}).get('Value', 'unknown')
+        self.status = (json_data.get('VehicleStatus') or {}).get('Value', 'unknown')
         # Heading and Turn
         heading = json_data.get('Heading', None)
         if heading is not None:
